@@ -1,15 +1,16 @@
 {
   "name": "@local/dsh-secretary-mode",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "description": "Separate secretary and execution presets for DSH Agent Teams.",
   "engines": {
-    "dsh": "0.2.2-rc.1"
+    "dsh": "0.2.2-rc.1 || 0.2.2-rc.5"
   },
   "exports": {
     ".": "./team-tools.js",
     "./host-subagents": "./host-subagents.js",
+    "./preset-adapter": "./preset-adapter.js",
     "./team-delegation": "./team-delegation.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
@@ -17,6 +18,7 @@
   "files": [
     "team-tools.js",
     "host-subagents.js",
+    "preset-adapter.js",
     "team-delegation.js",
     "cordis.patch.yml",
     "locale/*.json",

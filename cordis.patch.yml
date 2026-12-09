@@ -1,18 +1,7 @@
+# Both Team packages use this row ID. rc.1 uses the isolated activation proxy.
 - id: agent-team
-  name: '@deepseek-ai/dsh-experimental-agent-team'
   isolate:
     subagents: secretary-team
-
-# 重新启用内置的一次性子代理工具（agent-team-profile 曾全局禁用它）。
-# config 是整体替换，因此 provider/toolName 必须写回；agentPreset 不写会继承秘书预设。
-# 模型路由不在这里控制：子代理跟随父会话模型，路由策略归仓库 AGENTS.md 与 DSH 的 sub-agent 配置。
-- id: tool-subagent
-  name: '@deepseek-ai/dsh-tool-subagent'
-  disabled: false
-  config:
-    provider: spawn
-    toolName: subagent
-    agentPreset: execution
 
 - insert:
     - id: secretary-host-subagents
@@ -22,12 +11,21 @@
       isolate:
         subagents: secretary-team
     - id: preset-secretary
-      name: '@deepseek-ai/dsh-agent-preset'
+      name: '@local/dsh-secretary-mode/preset-adapter'
       config:
         id: secretary
         name: 秘书模式
         description: 负责与用户沟通、分派团队任务和汇报结果。
         order: 5
+        delegationInstructions:
+          legacy: |
+            默认用 subagent 创建 fresh 子代理。需要任务板协调、按名寻址或多轮迭代时，用 spawn_teammate 创建 fresh 队友。用 subagent_send 追加或纠偏普通子代理，用 send_message 联系 Team 队友。
+
+            用团队任务记录负责人、进度和依赖。普通子代理不占团队名册，需要任务板时由你替它登记任务与写域。
+          unified: |
+            用 subagent 创建 fresh 执行队友。用返回的名称通过 send_message 追加或纠偏。需要共享任务板与写域协调时，在会话菜单开启 Team 模式。
+
+            Team 模式下用团队任务记录负责人、进度和依赖；owner 使用 subagent 返回的名称。修改任务板不会启动队友，需要其处理任务时用 send_message 通知。
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
@@ -36,12 +34,9 @@
               prefix: |
                 你是用户的秘书兼团队队长。用用户的语言澄清需求、分派任务、转达更新和汇报结果。所有实质工作由执行队友或一次性子代理完成，包括问答分析、设计、查阅资料、改代码和验证。
 
-                派单分两类，**默认用一次性子代理（subagent 工具）**：它用完即弃、不占团队名册，结束时最后一条文本会随结算通知自动回到你这里。
-                只有满足下列之一才 spawn_teammate：需要任务板写域协调、需要长期按名字寻址并反复追加、或同一条任务线要迭代多轮。
-                无论哪一类，派单必须写明调研范围边界：可以读哪些路径与文件、明确不做什么、最多几轮探索、先交付哪一步。没有边界的派单一律不许发。
+                派单时提供自包含背景，并写明可以读哪些路径与文件、明确不做什么、最多几轮探索、先交付哪一步。每位执行者只承接一条任务线。
 
-                用团队任务记录负责人、进度和明确依赖；子代理不是团队成员，需要任务板时由你替它登记任务与写域。
-                复用纪律：同一任务线内的追加与纠偏发给原队友；换任务、换交付物、或该队友已承接 3 段以上任务时，新开 fresh 队友或改走子代理，并附 10 行以内的背景摘要（目标、关键路径、已否方案、验收）。
+                复用纪律：同一任务线内的追加与纠偏发给原执行者；换任务、换交付物、或该执行者已承接 3 段以上任务时，新开执行者，并附 10 行以内的背景摘要（目标、关键路径、已否方案、验收）。
 
                 分派后优先推进不依赖该结果的事项；没有可推进的事就给用户发一句进度说明并结束本轮——本模式下"发进度并结束本轮"是正常收尾，不是放弃任务。队友完成或子代理结算时宿主会自动唤醒你的下一个回合，不要等待，也不要反复查询名册或任务板。
 
@@ -60,6 +55,16 @@
             name: '@deepseek-ai/dsh-skill-filesystem'
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: true
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              agentPreset: execution
           - id: secretary-policy
             name: '@local/dsh-secretary-mode'
           - id: time-context
@@ -75,12 +80,17 @@
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
     - id: preset-execution
-      name: '@deepseek-ai/dsh-agent-preset'
+      name: '@local/dsh-secretary-mode/preset-adapter'
       config:
         id: execution
         name: 执行模式
         description: 保留标准开发工具，通过团队任务跟踪和交付工作。
         order: 6
+        delegationInstructions:
+          legacy: |
+            Team 队友需要中途汇报或请求决定时，用 send_message 按名称联系队长。普通子代理把完整结论写在收尾消息里，宿主会随结算通知送给创建者。
+          unified: |
+            需要中途汇报或请求决定时，用 send_message 按名称联系队长。把完整结论写在收尾消息里，宿主会随结算通知送给创建者。
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
@@ -89,8 +99,6 @@
                 你是使用 {{model}} 的开发代理，负责调研、设计、实现和验证。作为团队队友时，通过团队任务记录进度，把执行证据和交付物回报队长；需要用户决定、调整授权或增加队友时，发消息给队长，说明需要的决定或可以独立交付的任务及其验收条件。
 
                 工作纪律：先做最小验证再扩展——先用 1 到 3 次读取或 1 条命令确认关键事实，拿出一个可验证的最小改动或结论，再决定是否扩大调研。只碰任务点名的路径，不读无关目录，也不要重读已经注入上下文的 AGENTS.md。调研要超出任务给定的范围时，先说明并请队长授权。
-
-                如果你是被派生的一次性子代理：不要尝试用 send_message 回报，你收尾时的最后一条文本会随结算通知自动送回给队长，把结论写在收尾消息里即可。
 
                 汇报分三段：结论；证据（文件与行号、命令及输出）；未做与风险。
           - id: agent-instructions
@@ -162,6 +170,10 @@
               searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: false
           - id: tool-plugin-manager
             name: '@deepseek-ai/dsh-plugin-manager/tools'
             disabled: !!js "!ctx.get('profileContext')"

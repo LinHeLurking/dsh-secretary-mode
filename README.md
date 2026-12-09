@@ -2,18 +2,33 @@
 
 一句话定位：DSH Agent Teams 的「秘书 / 执行」双预设插件——秘书只负责与用户沟通、派单和汇报，所有实质工作（问答分析、设计、查资料、改代码、验证）一律交给执行队友或一次性子代理完成。
 
+## 兼容版本
+
+同一份插件支持 DSH `0.2.2-rc.1` 和 `0.2.2-rc.5`。插件根据宿主子代理服务是否提供 `resolveName` 选择接口。
+
+| 行为 | rc.1 | rc.5 |
+|---|---|---|
+| 派发 | `subagent` 创建普通子代理，`spawn_teammate` 创建 Team 队友 | 统一使用 `subagent`，固定 fresh 后端与 `execution` 预设 |
+| 消息 | Team 使用 `send_message({ target, message })`，普通子代理使用 `subagent_send` | 使用 `send_message({ agent, message })`，按 `subagent` 返回的名称寻址 |
+| 查询和中断 | Team 使用 `list_agents` / `interrupt_agent`，普通子代理使用 `subagent_list` / `subagent_interrupt` | 统一使用 `list_agents` / `interrupt_agent` |
+| 团队任务板 | 在 Web 插件设置中启用内置的 `@deepseek-ai/dsh-experimental-agent-team-profile` 后可用 | 在会话菜单启用 Team 模式后可用 |
+
 ## 功能清单
 
 - **双预设**：`secretary`（秘书模式，order 5）与 `execution`（执行模式，order 6）。秘书 preset 裁掉全部开发工具，只留协调面；执行 preset 保留标准开发工具（bash/fs/search/jobs/schedule/skill/plan-mode/web 等）。
-- **秘书侧工具白名单**：`spawn_teammate` / `send_message` / `list_agents` / `interrupt_agent`、团队任务板 `team_task_create/list/get/update`、Goal 三件套 `create_goal/get_goal/update_goal`、`start_followup_session`、`skill`，以及 `subagent` 与自注册的 `subagent_send` / `subagent_list` / `subagent_interrupt`。**不提供 `wait_agent`**。
+- **秘书侧工具白名单**：保留上表中的派发与协作工具、团队任务板、Goal、`start_followup_session` 和 `skill`。工具仍遵守宿主的准入规则，例如 rc.5 的团队任务工具仅在 Team 模式下开放。秘书不提供 `wait_agent` 和开发工具。
 - **轮询熔断**：`list_agents` / `team_task_list` / `team_task_get` 每回合合计限 4 次；超限直接返回熔断提示，引导秘书发进度说明并结束本轮，而不是空转烧回合。
 - **send_message 复用计数提醒**：对同一队友的第 3 条追加消息起，工具结果自动附提醒——同一队友上下文只增不减，新任务线应新开队友或改走子代理。
-- **工具描述增强**：`send_message` / `spawn_teammate` 的描述追加复用纪律与 fresh 上下文说明（纯静态文本，不进缓存前缀）。
+- **工具描述增强**：`send_message` 和各版本派发工具的描述追加复用纪律与 fresh 上下文说明（纯静态文本，不进缓存前缀）。
 - **order-700 提示词段** `secretary:wait-policy`：覆盖团队规范中「Lead 必须等待队友」一句，明确宿主会在队友完成或子代理结算时自动唤醒下一回合。
-- **patch 启用内置 tool-subagent**：agent-team-profile 曾全局禁用一次性子代理工具，本插件的 patch 层重新启用它（provider `spawn`、工具名 `subagent`、挂在 `execution` 预设下）。
-- **派生约束**：秘书 spawn 队友强制 fresh 后端 + `execution` 预设（`team-delegation` 拦截激活实现）；`spawn_teammate` 带 `context: "fork"` 的调用被守卫直接拒绝。
+- **秘书预设启用内置 tool-subagent**：工具配置指定 provider `spawn` 和子代理预设 `execution`。
+- **派生约束**：rc.1 的 Team 派发经 `team-delegation` 固定为 fresh 后端与 `execution` 预设，守卫拒绝 `context: "fork"`。
 
-## 协作架构：named teammate vs 一次性 sub-agent
+## 协作架构
+
+rc.5 统一使用 `subagent`，继续同一任务时用 `send_message` 按名联系执行者。需要共享任务板时开启 Team 模式，任务的 `owner` 使用子代理名称。任务板更新后，通过 `send_message` 启动需要处理该任务的执行者。
+
+rc.1 的 Team 队友和普通子代理使用以下接口。
 
 | | 一次性 sub-agent（默认） | named teammate（spawn_teammate） |
 |---|---|---|
@@ -42,7 +57,9 @@
 
 ## 安装
 
-三种形态按需选择：git URL 直装最简单（无需本地代码，装的是远端快照）；clone 后本地装适合要改代码的读者（装的是符号链接，改码即所见）。
+rc.1 的 Team 功能需要先在 Web 插件设置中启用 `@deepseek-ai/dsh-experimental-agent-team-profile`，再安装本插件，让秘书模式的补丁应用到 Team 配置上。
+
+通过 Git URL 安装远端快照，或克隆仓库后链接本地代码进行开发。
 
 ### 方式一：git URL 直装（推荐）
 
@@ -79,13 +96,22 @@ dsh plugin --profile web install .
 ## 升级步骤
 
 1. 改插件代码 / `cordis.patch.yml`，按需 bump `package.json` 的 `version`。
-2. 让运行中的宿主看到新版本——**重启 Web 进程（重开 `dsh web` 或重启宿主服务）后生效**：
-   - 方式一（git 快照）：先重跑方式一命令让 pnpm 解析远端最新提交（若依赖记录未刷新，先 `dsh plugin --profile web remove @local/dsh-secretary-mode` 再重装），然后重启进程；
-   - 方式二/三（link 链接）：文件即时可见，直接重启进程即可。
-3. 升级 DSH 本体后若被兼容性门槛拦截（`engines.dsh` 未覆盖新版本），先 bump 插件的 `engines.dsh`；确需临时放行时用精确版本豁免：`dsh plugin --profile web allow-version @local/dsh-secretary-mode@<插件版本> --dsh-version <DSH 版本> --accept-risk`。
+2. Git 安装重新执行安装命令，检查宿主报告的应用状态。若宿主提示需要重启，重启原来的 `dsh web` 进程。本地 link 安装的源码改动需要宿主重新加载。
+3. 创建新会话验证更新。已有会话保持其预设版本。
+4. 升级 DSH 本体后若被兼容性门槛拦截，先验证新版本，再扩展 `engines.dsh`。
+
+## 兼容性测试
+
+分别将 `DSH_TEST_RUNTIME` 指向两版已安装的 `@deepseek-ai/dsh` 包目录，再运行下列命令。测试在临时配置里加载真实运行时，用本地模型适配器验证派发和回传，无需模型凭据。
+
+```bash
+DSH_TEST_RUNTIME=/absolute/path/to/node_modules/@deepseek-ai/dsh \
+  node --test test/installed-runtime.test.mjs
+```
 
 ## 版本历史
 
+- **2.5.0**：适配 rc.1 和 rc.5；消息提醒兼容两版参数，查询限额修正为完整允许 4 次。
 - **2.4.1**：拆除模型控制——tool-subagent 的 patch 不再携带模型字段，模型路由定界为「策略归仓库 AGENTS.md、机制归 DSH 配置」。
 - **2.4.0**：修三个问题——① 内置 tool-subagent-control 注册的 `list_agents` / `send_message` / `interrupt_agent` 与 Agent Team 工具撞名、永远无法共存，改为秘书侧自注册改名版 `subagent_send` / `subagent_list` / `subagent_interrupt`；② `wait_agent` 不返回队友内容、只能探活，秘书空等烧回合，从白名单移除并加轮询熔断；③ `send_message` 对同一队友无限复用导致上下文只增不减，加复用计数提醒（第 3 条起）。
 - **仓库初始入库**：`f6af257`（v2.4.1）。

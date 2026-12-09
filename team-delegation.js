@@ -1,8 +1,16 @@
+import { hasUnifiedSubagents } from './host-subagents.js';
+
 export const name = 'secretary-team-delegation';
 export const inject = ['agentPresets', 'secretaryHostSubagents'];
 
 export function apply(ctx) {
   const { runtime } = ctx.secretaryHostSubagents;
+
+  if (hasUnifiedSubagents(runtime)) {
+    // The built-in Team service shares the host runtime's subagent tree.
+    ctx.provide('subagents', runtime);
+    return;
+  }
 
   async function startActivation(spec) {
     const { parent } = spec.request;
