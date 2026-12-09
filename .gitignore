@@ -1,0 +1,14 @@
+# 依赖与构建产物
+node_modules/
+*.tgz
+
+# 日志与临时文件
+*.log
+tmp/
+.cache/
+
+# 编辑器 / 操作系统噪音
+.DS_Store
+.idea/
+.vscode/
+*.swp
