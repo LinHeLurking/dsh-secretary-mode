@@ -19,6 +19,7 @@
 - **秘书侧工具白名单**：保留上表中的派发与协作工具、团队任务板、Goal、`start_followup_session` 和 `skill`。工具仍遵守宿主的准入规则，例如 rc.5 的团队任务工具仅在 Team 模式下开放。秘书不提供 `wait_agent` 和开发工具。
 - **轮询熔断**：`list_agents` / `team_task_list` / `team_task_get` 每回合合计限 4 次；超限直接返回熔断提示，引导秘书发进度说明并结束本轮，而不是空转烧回合。
 - **send_message 复用计数提醒**：对同一队友的第 3 条追加消息起，工具结果自动附提醒——同一队友上下文只增不减，新任务线应新开队友或改走子代理。
+- **Goal 会话预算**：`create_goal` 每个秘书会话限 2 个（含已被清除的，按会话事件流计数），第 3 次起被守卫拒绝并引导改用团队任务板；确需新的长期目标时由用户自行通过 `/goal` 命令创建。persona 同步收紧建 Goal 门槛（仅用户明确要求长期跟进或离场托管才建）与 goal_round 行为规则（无实质进展即结束本回合、禁止造活、第 3 轮标 blocked、新指令优先）。
 - **工具描述增强**：`send_message` 和各版本派发工具的描述追加复用纪律与 fresh 上下文说明（纯静态文本，不进缓存前缀）。
 - **order-700 提示词段** `secretary:wait-policy`：覆盖团队规范中「Lead 必须等待队友」一句，明确宿主会在队友完成或子代理结算时自动唤醒下一回合。
 - **秘书预设启用内置 tool-subagent**：工具配置指定 provider `spawn` 和子代理预设 `execution`。
@@ -111,6 +112,7 @@ DSH_TEST_RUNTIME=/absolute/path/to/node_modules/@deepseek-ai/dsh \
 
 ## 版本历史
 
+- **2.5.1**：修复秘书 goal 滥用——persona 明确建 Goal 门槛（仅用户明确要求长期跟进或离场托管才建，普通任务走团队任务板）、objective 必须自包含（当前状态、下一步动作、完成/停止条件）与 goal_round 行为规则（无实质进展一句话结束本回合、禁止造活、第 3 轮标 blocked、新指令优先）；`create_goal` 加会话级预算（每会话 2 个，含已清除），超限拒绝并引导改用任务板。
 - **2.5.0**：适配 rc.1 和 rc.5；消息提醒兼容两版参数，查询限额修正为完整允许 4 次。
 - **2.4.1**：拆除模型控制——tool-subagent 的 patch 不再携带模型字段，模型路由定界为「策略归仓库 AGENTS.md、机制归 DSH 配置」。
 - **2.4.0**：修三个问题——① 内置 tool-subagent-control 注册的 `list_agents` / `send_message` / `interrupt_agent` 与 Agent Team 工具撞名、永远无法共存，改为秘书侧自注册改名版 `subagent_send` / `subagent_list` / `subagent_interrupt`；② `wait_agent` 不返回队友内容、只能探活，秘书空等烧回合，从白名单移除并加轮询熔断；③ `send_message` 对同一队友无限复用导致上下文只增不减，加复用计数提醒（第 3 条起）。

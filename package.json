@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-secretary-mode",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "private": true,
   "type": "module",
   "description": "Separate secretary and execution presets for DSH Agent Teams.",
