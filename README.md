@@ -42,36 +42,47 @@
 
 ## 安装
 
-两种方式效果相同：pnpm 11 对本地目录的安装本身就保存为 `link:` 依赖（符号链接，改码即所见），区别只在手工还是命令行登记。
+三种形态按需选择：git URL 直装最简单（无需本地代码，装的是远端快照）；clone 后本地装适合要改代码的读者（装的是符号链接，改码即所见）。
 
-### 方式一：`dsh plugin install`（推荐）
+### 方式一：git URL 直装（推荐）
 
 ```bash
-dsh plugin --profile web install /data/workspace/mmq-dev/dsh-plugins/secretary-mode
+dsh plugin --profile web install https://github.com/LinHeLurking/dsh-secretary-mode.git
 ```
 
 说明：
 
-- 路径必须是绝对路径（CLI 会把 `./`、`../` 相对路径按调用目录锚定成绝对路径再转发 pnpm）。
-- 命令实际是向 profile 目录转发 pnpm；除 `install` 外，`add` / `i` 等价。
-- 安装时宿主做兼容性预检（`engines.dsh` 必须覆盖当前运行时版本），通过后把依赖写进 `~/.dsh/profiles/web/package.json`（本地目录存为 `link:`），并把 `@local/dsh-secretary-mode` 自动登记进 `dsh.profile.bundles`。
-- 除本地目录外，同样的命令也接受 tarball（`.tgz`）、git 地址（`git+ssh:`、`github:` 等）与 registry 包名；本插件无构建脚本，各种形态均不需要 `allowBuilds` 白名单。
+- 无需本地代码：宿主经 pnpm 把仓库克隆进 store，依赖以 `github:LinHeLurking/dsh-secretary-mode` 形式写进 `~/.dsh/profiles/web/package.json`，并把 `@local/dsh-secretary-mode` 自动登记进 `dsh.profile.bundles`。
+- 也接受 `github:LinHeLurking/dsh-secretary-mode` 简写与 `git+ssh://git@github.com/LinHeLurking/dsh-secretary-mode.git` 等 pnpm git 形式；`add` / `i` 与 `install` 等价。
+- 安装时宿主做兼容性预检（`engines.dsh` 必须覆盖当前 DSH 运行时版本）。
+- 本插件无构建脚本，不需要 `allowBuilds` 白名单；同样的命令也接受 tarball（`.tgz`）与本地目录路径。
 
-### 方式二：link 开发模式（手工）
+### 方式二：clone 后本地装
 
-编辑 `~/.dsh/profiles/web/package.json`：
+```bash
+git clone https://github.com/LinHeLurking/dsh-secretary-mode.git
+cd dsh-secretary-mode
+dsh plugin --profile web install .
+```
 
-1. `dependencies` 里加 `"@local/dsh-secretary-mode": "link:/data/workspace/mmq-dev/dsh-plugins/secretary-mode"`；
+`.` 会被 CLI 按当前目录锚定成绝对路径；pnpm 对本地目录保存为 `link:` 依赖（符号链接），此后在克隆目录里改代码即时可见（重启宿主进程后生效，见「升级步骤」）。bundles 登记与兼容性预检同方式一。
+
+### 方式三：link 开发模式（手工）
+
+在方式二的克隆基础上，手工编辑 `~/.dsh/profiles/web/package.json`：
+
+1. `dependencies` 里加 `"@local/dsh-secretary-mode": "link:<克隆目录的绝对路径>"`；
 2. `dsh.profile.bundles` 数组里加 `"@local/dsh-secretary-mode"`。
 
-与方式一产出的结果逐字段一致；已按此方式安装的不受影响，两种装法可随时互换（重跑一次方式一即刷新登记）。
+与方式二产出的结果逐字段一致，两种写法可互换（重跑一次方式二即刷新登记）。
 
 ## 升级步骤
 
-1. 在插件目录改代码 / 改 `cordis.patch.yml`，按需 bump `package.json` 的 `version`。
-2. `link:` 依赖是符号链接，文件本身即时可见，但运行中的宿主进程已加载旧模块——**重启 Web 进程（重开 `dsh web` 或重启宿主服务）后生效**。
-3. 若版本号有变化，重跑一次 `dsh plugin --profile web install <插件目录>` 刷新 profile 里的依赖记录（非必须，link 形态下记录不含版本快照）。
-4. 升级 DSH 本体后若被兼容性门槛拦截（`engines.dsh` 未覆盖新版本），先 bump 插件的 `engines.dsh`；确需临时放行时用精确版本豁免：`dsh plugin --profile web allow-version @local/dsh-secretary-mode@<插件版本> --dsh-version <DSH 版本> --accept-risk`。
+1. 改插件代码 / `cordis.patch.yml`，按需 bump `package.json` 的 `version`。
+2. 让运行中的宿主看到新版本——**重启 Web 进程（重开 `dsh web` 或重启宿主服务）后生效**：
+   - 方式一（git 快照）：先重跑方式一命令让 pnpm 解析远端最新提交（若依赖记录未刷新，先 `dsh plugin --profile web remove @local/dsh-secretary-mode` 再重装），然后重启进程；
+   - 方式二/三（link 链接）：文件即时可见，直接重启进程即可。
+3. 升级 DSH 本体后若被兼容性门槛拦截（`engines.dsh` 未覆盖新版本），先 bump 插件的 `engines.dsh`；确需临时放行时用精确版本豁免：`dsh plugin --profile web allow-version @local/dsh-secretary-mode@<插件版本> --dsh-version <DSH 版本> --accept-risk`。
 
 ## 版本历史
 
