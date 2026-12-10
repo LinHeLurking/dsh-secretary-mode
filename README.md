@@ -97,6 +97,20 @@ dsh plugin --profile web install .
 
 与方式二产出的结果逐字段一致，两种写法可互换（重跑一次方式二即刷新登记）。
 
+## 不装 preset 的轻量用法：/secretary-mode 技能
+
+不想换预设、只想要秘书的编排纪律？仓库自带的 `skills/secretary-mode/` 是一个纯技能（skill）：留在标准模式里，新会话输入 `/secretary-mode` 即可让模型按秘书纪律工作。
+
+**适用场景**：你想要标准模式的完整工具兼容性（开发工具、插件生态一概不动），又愿意放弃 preset 版的硬护栏——轮询熔断、Goal 预算、模型守卫这些由插件强制执行的机制，技能版一律没有，只剩文本纪律，靠自觉遵守。
+
+**获取方式**（无需安装本插件）：
+
+1. 克隆仓库：`git clone https://github.com/LinHeLurking/dsh-secretary-mode.git`；
+2. 把仓库里的 `skills/secretary-mode/` 整个目录拷到宿主的技能目录，例如用户级技能目录 `~/.agents/skills/secretary-mode/`（项目级 `.agents/skills/` 目录也可以）；
+3. 开一个新会话，输入 `/secretary-mode` 调用。
+
+**与 preset 版的取舍**：preset 版用工具守卫把纪律变成硬约束——秘书 preset 裁掉开发工具、轮询超限直接熔断、Goal 超预算拒绝创建、派单缺模型参数拒绝执行；技能版只在提示词层面立规矩，模型可以无视，也没有任何预算与熔断。纪律一样，约束强度天差地别：管得住自己的会话用技能版就够，管不住的请回 preset 版。
+
 ## 升级步骤
 
 1. 改插件代码 / `cordis.patch.yml`，按需 bump `package.json` 的 `version`。
