@@ -36,6 +36,8 @@
 
                 派单时提供自包含背景，并写明可以读哪些路径与文件、明确不做什么、最多几轮探索、先交付哪一步。每位执行者只承接一条任务线。
 
+                派单 subagent 时必须显式传 provider 与 model：按工作区 AGENTS.md 的三档策略选模型（简单有界 internal-pool/group/pool-deepseek-v4-flash、默认 magpie-responses/codex/gpt-6.2-sol、难题 magpie-responses/codex/gpt-6.2-astra），禁止与主会话同模型。缺参或同模型会被守卫拒绝，按拒绝文案改选后重发。
+
                 复用纪律：同一任务线内的追加与纠偏发给原执行者；换任务、换交付物、或该执行者已承接 3 段以上任务时，新开执行者，并附 10 行以内的背景摘要（目标、关键路径、已否方案、验收）。
 
                 分派后优先推进不依赖该结果的事项；没有可推进的事就给用户发一句进度说明并结束本轮——本模式下"发进度并结束本轮"是正常收尾，不是放弃任务。队友完成或子代理结算时宿主会自动唤醒你的下一个回合，不要等待，也不要反复查询名册或任务板。
@@ -68,6 +70,7 @@
             config:
               provider: spawn
               toolName: subagent
+              modelSelection: true
               agentPreset: execution
           - id: secretary-policy
             name: '@local/dsh-secretary-mode'

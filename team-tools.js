@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { hasUnifiedSubagents } from './host-subagents.js';
+import { registerSubagentModelGuard } from './subagent-model-guard.js';
 import { registerSubagentTools } from './subagent-tools.js';
 
 export const name = 'secretary-policy';
@@ -201,6 +202,9 @@ export async function apply(ctx) {
     }
     return undefined;
   });
+
+  // Secretary-scope only: explicit per-call route, never the parent session model.
+  registerSubagentModelGuard(ctx);
 
   ctx.systemPrompt.section({
     name: 'secretary:wait-policy',

@@ -22,7 +22,8 @@
 - **Goal 会话预算**：`create_goal` 每个秘书会话限 2 个（含已被清除的，按会话事件流计数），第 3 次起被守卫拒绝并引导改用团队任务板；确需新的长期目标时由用户自行通过 `/goal` 命令创建。persona 同步收紧建 Goal 门槛（仅用户明确要求长期跟进或离场托管才建）与 goal_round 行为规则（无实质进展即结束本回合、禁止造活、第 3 轮标 blocked、新指令优先）。
 - **工具描述增强**：`send_message` 和各版本派发工具的描述追加复用纪律与 fresh 上下文说明（纯静态文本，不进缓存前缀）。
 - **order-700 提示词段** `secretary:wait-policy`：覆盖团队规范中「Lead 必须等待队友」一句，明确宿主会在队友完成或子代理结算时自动唤醒下一回合。
-- **秘书预设启用内置 tool-subagent**：工具配置指定 provider `spawn` 和子代理预设 `execution`。
+- **秘书预设启用内置 tool-subagent**：工具配置指定 provider `spawn`、子代理预设 `execution`，并开启 `modelSelection` 让派单可显式指定模型。
+- **子代理模型硬守卫**：秘书 scope 注册 `subagent` 调用守卫——缺 `provider`/`model`（禁止静默继承主会话模型，漏传参一律拒绝、不做兜底）或与主会话当前模型相同（经 `requestHeader()` 读取，避免执行子代理吃掉主会话模型配额）一律拒绝，拒绝文案引导按工作区 AGENTS.md 三档策略显式选模型。守卫只挂在秘书 preset scope，标准模式与执行 preset 不受影响。守卫不做任何路由决策，越出宿主 allowlist 的选择由 DSH 自身的模型策略报错。rc.1 例外：`spawn_teammate` 无模型参数、不受此守卫约束，需要模型定界时请在 rc.1 下用 `subagent` 派单。
 - **派生约束**：rc.1 的 Team 派发经 `team-delegation` 固定为 fresh 后端与 `execution` 预设，守卫拒绝 `context: "fork"`。
 
 ## 协作架构
@@ -51,10 +52,12 @@ rc.1 的 Team 队友和普通子代理使用以下接口。
 
 ## 模型定界声明
 
-**本插件不控制模型。** 秘书、执行队友、一次性子代理都跟随各自会话（子代理跟随父会话）的模型；patch 层只为 tool-subagent 写回 `provider` / `toolName` / `agentPreset`，不写任何模型字段。
+**本插件不做路由决策**：不分类任务、不推荐模型、不写任何默认模型字段；patch 层只为 tool-subagent 写回 `provider` / `toolName` / `modelSelection` / `agentPreset`。
 
-- 路由**策略**（什么任务用什么模型）归仓库 `AGENTS.md` 等团队协作规范；
-- 路由**机制**（模型列表、sub-agent 默认值）归 DSH 自身配置。
+自 v2.6.0 起，插件在秘书 preset 加了一道**执行前校验**（唯一的例外）：`subagent` 派单必须显式携带 `provider` 与 `model`，且不得与主会话当前模型相同——因为 DSH 的内置兜底是纯继承父会话模型，静默派单会让执行子代理全部吃掉主会话模型配额。漏传参一律拒绝，不做兜底默认。
+
+- 路由**策略**（什么任务用哪档模型）归仓库 `AGENTS.md` 等团队协作规范；守卫拒绝文案只引用该三档原则；
+- 路由**机制**（模型列表、allowlist 校验）归 DSH 自身配置；越出 allowlist 的选择由 DSH 层报错。
 
 ## 安装
 
@@ -112,6 +115,7 @@ DSH_TEST_RUNTIME=/absolute/path/to/node_modules/@deepseek-ai/dsh \
 
 ## 版本历史
 
+- **2.6.0**：子代理模型硬守卫——秘书 preset 的 tool-subagent 开启 `modelSelection`，新增秘书 scope 守卫：`subagent` 派单缺 `provider`/`model` 或与主会话当前模型相同（经 `requestHeader()?.config` 读取，rc.1/rc.5 一致）一律拒绝，拒绝文案引用 AGENTS.md 三档模型策略；persona 同步补派单模型条文。纯校验、不做路由决策、不做兜底默认；标准模式不受影响。
 - **2.5.1**：修复秘书 goal 滥用——persona 明确建 Goal 门槛（仅用户明确要求长期跟进或离场托管才建，普通任务走团队任务板）、objective 必须自包含（当前状态、下一步动作、完成/停止条件）与 goal_round 行为规则（无实质进展一句话结束本回合、禁止造活、第 3 轮标 blocked、新指令优先）；`create_goal` 加会话级预算（每会话 2 个，含已清除），超限拒绝并引导改用任务板。
 - **2.5.0**：适配 rc.1 和 rc.5；消息提醒兼容两版参数，查询限额修正为完整允许 4 次。
 - **2.4.1**：拆除模型控制——tool-subagent 的 patch 不再携带模型字段，模型路由定界为「策略归仓库 AGENTS.md、机制归 DSH 配置」。

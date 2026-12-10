@@ -244,9 +244,30 @@ test(`secretary integration on DSH ${version}`, { timeout: 30_000 }, async t => 
     assert.equal(fork.isError, true);
     assert.match(resultText(fork), /必须使用 fresh/);
   }
+
+  // Model guard fixture: a folded parent route and a host policy authorizing
+  // exactly one non-parent route, so explicit selection can pass the host check.
+  secretary.session.append('request/header', {
+    header: { config: { provider: 'local-test', model: 'test' } },
+    reason: 'initial',
+  });
+  secretary.session.append('subagent/model-selection-policy', {
+    allowedModels: [{ provider: 'local-test', model: 'child-model' }],
+  });
+  // Hard guard: missing route fields or the parent route itself are denied
+  // before the host's own allowlist check runs inside the tool.
+  const missingRoute = await execute('subagent', worker);
+  assert.equal(missingRoute.isError, true, 'Guard must deny a route-less subagent call');
+  assert.match(resultText(missingRoute), /缺少 provider 与 model/);
+  const parentRouteCall = await execute('subagent', { ...worker, provider: 'local-test', model: 'test' });
+  assert.equal(parentRouteCall.isError, true, 'Guard must deny the parent session route');
+  assert.match(resultText(parentRouteCall), /不得与主会话模型相同（local-test\/test）/);
+
   // Keep the child live until its preset and follow-up delivery have been checked.
   const resumeModel = pauseModel();
-  const spawn = await execute(childTool, worker);
+  const spawn = legacy
+    ? await execute(childTool, worker)
+    : await execute(childTool, { ...worker, provider: 'local-test', model: 'child-model' });
   assert(!spawn.isError, `${childTool} should execute: ${resultText(spawn)}`);
   const childId = legacy
     ? ctx.agentTeams.listMembers(secretary).find(member => member.name === spawn.value.member.target)?.id
@@ -279,7 +300,12 @@ test(`secretary integration on DSH ${version}`, { timeout: 30_000 }, async t => 
 
   if (legacy) {
     const resumeSubagent = pauseModel();
-    const spawnedSubagent = await execute('subagent', { description: worker.description, prompt: worker.prompt });
+    const spawnedSubagent = await execute('subagent', {
+      description: worker.description,
+      prompt: worker.prompt,
+      provider: 'local-test',
+      model: 'child-model',
+    });
     assert(!spawnedSubagent.isError, `subagent should execute: ${resultText(spawnedSubagent)}`);
     const subagent = ctx.agents.get(spawnedSubagent.value.subagentId);
     assert(subagent, 'Legacy subagent tool must create a live Agent');
@@ -288,5 +314,5 @@ test(`secretary integration on DSH ${version}`, { timeout: 30_000 }, async t => 
     await waitForSettlement(ctx, secretary, subagent.id, signal);
     await secretary.whenIdle();
   }
-  t.diagnostic(`${version}: both presets active; real prompt assembly, tool admission, native dispatch, 4/5 polling boundary, fresh execution child, 3rd-send reminder, stable schema, and parent settlement verified`);
+  t.diagnostic(`${version}: both presets active; real prompt assembly, tool admission, native dispatch, 4/5 polling boundary, subagent model guard (missing route + parent route denied), fresh execution child on an explicit route, 3rd-send reminder, stable schema, and parent settlement verified`);
 });
